@@ -633,4 +633,170 @@ __all__ = [
     "FINAL_MATCH_LEVELS",
     "CIMA_ENRICHED_COLUMNS",
     "LEGACY_COORDINATE_SOURCE_MIGRATION",
+    "ATRIBUTOS_COLUMNS",
+    "FUENTES_PAIS",
+    "CIMA_EDIFICIO_COLUMNS",
 ]
+
+# Columnas opcionales al final de {ISO}_total_cima.csv: edificio de cada escuela (pipeline/04b_id_edificio.py, regla
+# de dirección, nivel y turno, y nombre, dentro de cada sector). Las escribe el 04b; el Step 02 las conserva.
+CIMA_EDIFICIO_COLUMNS: tuple[str, ...] = ("id_edificio", "regla_edificio")
+
+
+# ---------------------------------------------------------------------------
+# Bases nuevas por diccionario (Step 01, lector general: pipeline/fuentes_pais.py)
+# ---------------------------------------------------------------------------
+# Columnas de {ISO}_atributos.csv: lo que el archivo del ministerio trae además del esquema de CIMA. Lo usan el
+# Step 02 (dirección y municipio declarados), el paso de id_edificio y la base de la calculadora. Vacía si el
+# archivo no la trae.
+ATRIBUTOS_COLUMNS: tuple[str, ...] = (
+    "id_centro", "direccion", "adm1_decl", "adm2_decl", "adm1_cod", "adm2_cod", "origen_coordenada",
+    "modalidad", "estado", "nivel_inicial", "turno_manana", "turno_tarde", "turno_otros", "codigo_edificio",
+    "matricula_inicial", "matricula_primaria", "matricula_secbaja", "matricula_secalta", "matricula_basica",
+    "matricula_total", "docentes_total", "internet", "internet_tipo", "fuente", "fecha_corte",
+)
+
+# Una entrada por país con base nueva. Los archivos van en data/schools/AR/<ISO>/raw/<corte>/. En una corrida
+# nueva se cambia "corte" y el nombre de los archivos; si el ministerio renombró una columna, su nombre aquí.
+#   archivos: nombre de cada archivo (la clave "principal" es la tabla de instituciones)
+#   lectura: tipo (csv, excel, dbf), hoja, encabezado (fila o texto que la marca), separador, encoding
+#   sector: columna y valores públicos o privados (el resto es el otro sector); "solo_publico" si no trae la columna
+#   privadas_de_cima: el archivo no trae privadas; el Step 01 conserva las privadas de la base CIMA anterior
+#   filtros: columna -> valores que se conservan (en los dos sectores); "empieza" para prefijos, "no" para excluir
+#   columnas: columna estándar -> columna del archivo
+#   niveles: regla de cada nivel (marca = columna en 1; valor = valor de una columna; contiene = expresión regular;
+#            codigos = códigos en un grupo de columnas)
+#   matricula: columna estándar -> columna o lista de columnas que se suman
+#   coordenada: "decimal" ","; "corte_anterior" si el archivo no trae y se toma de la base CIMA anterior por código
+#   lector: "general"; "estandar" si el archivo llega en el formato estándar (pipeline/calculadora/formato.py:
+#           solo se indica el archivo, sin columnas); o el nombre de una función de pipeline/fuentes_pais.py para
+#           lo que el diccionario no cubre
+#   extra: función que completa la tabla después del lector general (turnos, matrícula de otro archivo)
+FUENTES_PAIS: dict[str, dict] = {
+    "ARG": {
+        "corte": "2025", "fuente": "Padrón oficial de establecimientos educativos 2025 (Relevamiento Anual)",
+        "archivos": {"principal": "padron_oficial_de_establecimientos_educativos_2025.xlsx"},
+        "lectura": {"tipo": "excel", "encabezado": "Jurisdicción"},
+        "sector": {"columna": "Sector", "publico": ["Estatal"]},
+        "filtros": {"Común": ["1"]},
+        "columnas": {"id_centro": "Cueanexo", "nombre": "Nombre", "direccion": "Domicilio",
+                     "adm1_decl": "Jurisdicción", "adm2_decl": "Departamento"},
+        "niveles": {"nivel_inicial": {"marca": ["Nivel inicial - Jardín maternal", "Nivel inicial - Jardín de infantes"]},
+                    "nivel_primaria": {"marca": ["Primario"]},
+                    "nivel_secbaja": {"marca": ["Secundario", "Secundario - INET"]},
+                    "nivel_secalta": {"marca": ["Secundario", "Secundario - INET"]}},
+        "coordenada": {"corte_anterior": True},
+        "lector": "general",
+    },
+    "BLZ": {
+        "corte": "2025", "fuente": "BLZ_georreferencia_2026.xlsx",
+        "archivos": {"principal": "BLZ_georreferencia_2026.xlsx"},
+        "lectura": {"tipo": "excel"},
+        "sector": {"columna": "Sector", "privado": ["Private"]},
+        "filtros": {"Level_": ["Preschool", "Primary", "Secondary"]},
+        "columnas": {"id_centro": "Code", "nombre": "Name", "direccion": "Address", "latitud": "Latitude",
+                     "longitud": "Longitude", "adm1_decl": "District"},
+        "niveles": {"nivel_inicial": {"valor": ("Level_", ["Preschool"])},
+                    "nivel_primaria": {"valor": ("Level_", ["Primary"])},
+                    "nivel_secbaja": {"valor": ("Level_", ["Secondary"])},
+                    "nivel_secalta": {"valor": ("Level_", ["Secondary"])}},
+        "lector": "general",
+    },
+    "CHL": {
+        "corte": "2026", "fuente": "Directorio oficial de establecimientos 2026 (Mineduc)", "fecha_corte": "2026-04-30",
+        "archivos": {"principal": "20261013_Directorio_Oficial_EE_2026_20260430_WEB.csv",
+                     "turnos": "20261020_Resumen_matrícula_UE_2026_20260430_PUBL.csv"},
+        "lectura": {"tipo": "csv", "separador": ";", "encoding": "utf-8-sig"},
+        "sector": {"columna": "COD_DEPE", "privado": ["4"]},
+        "filtros": {"ESTADO_ESTAB": ["1"]},
+        "columnas": {"id_centro": "RBD", "nombre": "NOM_RBD", "latitud": "LATITUD", "longitud": "LONGITUD",
+                     "adm1_cod": "COD_REG_RBD", "adm2_cod": "COD_PRO_RBD", "adm2_decl": "NOM_COM_RBD"},
+        "niveles": {"nivel_inicial": {"codigos": (r"ENS_\d+", [10])},
+                    "nivel_primaria": {"codigos": (r"ENS_\d+", [110])},
+                    "nivel_secbaja": {"codigos": (r"ENS_\d+", [110])},
+                    "nivel_secalta": {"codigos": (r"ENS_\d+", [310, 410, 510, 610, 710, 810, 910])}},
+        "solo_con_nivel": True,
+        "matricula": {"matricula_inicial": "MAT_ENS_1", "matricula_basica": "MAT_ENS_2",
+                      "matricula_secalta": ["MAT_ENS_5", "MAT_ENS_7"],
+                      "matricula_total": ["MAT_ENS_1", "MAT_ENS_2", "MAT_ENS_5", "MAT_ENS_7"]},
+        "coordenada": {"decimal": ","},
+        "lector": "general", "extra": "chl_region_y_turnos",
+        # Step 02: la provincia del Mineduc no es la del BID; se compara por código (CL + COD_PRO_RBD), no por nombre
+        "qc_02": {"qc_adm2_col": None, "adm2_code_format": "CL{:03d}", "adm1_code_format": "CL{:02d}"},
+    },
+    "COL": {
+        "corte": "2025", "fuente": "DANE C600 2024 (BDATOS-EDUC-2024)",
+        "archivos": {"principal": "BDATOS-EDUC-2024/CSV/Carátula única de la sede educativa.CSV",
+                     "servicio": "BDATOS-EDUC-2024/CSV/Características generales del servicio ofrecido por sede educativa.CSV",
+                     "matricula": "BDATOS-EDUC-2024/CSV/Alumnos matriculados por jornadas y nivel educativo "
+                                  "(educación tradicional, CLEI y modelos educativos).CSV",
+                     "tic": "BDATOS-EDUC-2024/CSV/Tenencia, acceso y uso de los bienes y servicios TIC por sede educativa.CSV"},
+        "sector": {"columna": "SECTOR_ID", "publico": ["1"]},
+        "filtros": {"NOVEDAD_ID": ["9"], "ESTADO_ID": {"no": ["0"]}},
+        "coordenada": {"corte_anterior": True},
+        "lector": "col_c600",
+    },
+    "CRI": {
+        "corte": "2026", "fuente": "CENomina2026.xlsx y CRI_georreferencia_2026.xlsx (MEP)",
+        "archivos": {"principal": "CENomina2026.xlsx", "georreferencia": "CRI_georreferencia_2026.xlsx"},
+        "lectura": {"tipo": "excel", "hoja": "Listado de Centros Educativos", "encabezado": 10, "normalizar": True},
+        "sector": {"columna": "TIPO INSTITUCION", "publico": ["PUBLICO"]},
+        "lector": "cri_nomina",
+    },
+    "DOM": {
+        "corte": "2024", "fuente": "Centros educativos 2023-2024 (datos abiertos MINERD)",
+        "archivos": {"principal": "X3I-8sq-centros-educativos-de-republica-dominicana-periodo-escolar-2023-2024xlsx.xlsx"},
+        "lectura": {"tipo": "excel", "normalizar": True},
+        "sector": {"columna": "SECTOR", "privado": ["PRIVADO"]},
+        "filtros": {"ANO": ["20232024"]},
+        "lector": "dom_centros",
+    },
+    "ECU": {
+        "corte": "2025", "fuente": "escuelas_ecuador_mapa.csv (portal EscuelasEcuador)",
+        "archivos": {"principal": "escuelas_ecuador_mapa.csv", "matricula_web": "matricula_web.csv"},
+        "lectura": {"tipo": "csv"},
+        "sector": {"columna": "sostenimiento", "privado": ["Particular"]},
+        "privadas_de_cima": True,  # el archivo trae 2 particulares: las privadas salen de la base CIMA anterior
+        "unico": True,
+        "columnas": {"id_centro": "amie", "nombre": "nombre", "latitud": "latitud", "longitud": "longitud",
+                     "adm1_decl": "provincia", "adm2_decl": "canton"},
+        "niveles": {"nivel_inicial": {"contiene": ("nivel_educacion", "INICIAL")},
+                    "nivel_primaria": {"contiene": ("nivel_educacion", "BASICA|EGB")},
+                    "nivel_secbaja": {"contiene": ("nivel_educacion", "BASICA|EGB")},
+                    "nivel_secalta": {"contiene": ("nivel_educacion", "BACHILL")}},
+        "lector": "general", "extra": "ecu_matricula_web",
+        "correr": False,  # Angela, 24 nov: la calculadora sigue con 2024 (faltan 1.006 códigos)
+    },
+    "PAN": {
+        "corte": "2026", "fuente": "centros_educativos_panama_2026.csv (MEDUCA)",
+        "archivos": {"principal": "centros_educativos_panama_2026.csv"},
+        "lectura": {"tipo": "csv"},
+        "sector": {"columna": "DEPENDENCIA", "publico": ["OFICIAL"]},
+        "privadas_de_cima": True,  # el archivo trae solo oficiales: las privadas salen de la base CIMA anterior
+        "filtros": {"MARCO_MUESTRAL": ["SUBSISTEMA REGULAR"], "ESTATUS": {"empieza": "ACTIVA"}},
+        "lector": "pan_centros",
+    },
+    "PER": {
+        "corte": "2025", "fuente": "Padrón 2025 y Censo Educativo 2025, cuadro C201 (MINEDU)",
+        "archivos": {"principal": "Padron_2025.dbf", "matricula": "Matricula_01_2025.dbf"},
+        "lectura": {"tipo": "dbf"},
+        "sector": {"columna": "D_GESTION", "privado": ["Privada"]},
+        "filtros": {"NIV_MOD": ["A2", "A3", "B0", "F0"], "D_FORMA": ["Escolarizada"]},
+        "lector": "per_padron",
+    },
+    "SLV": {
+        "corte": "2025", "fuente": "MATRICULA-2024-POR-CE_GRADO-Y-SEXO_DOCENTES_publicar-oficial.xlsx y centros_sv.csv",
+        "archivos": {"principal": "MATRICULA-2024-POR-CE_GRADO-Y-SEXO_DOCENTES_publicar-oficial.xlsx",
+                     "coordenadas": "centros_sv.csv", "padron_cima": "../CE_2024 El Salvador.xlsx"},
+        "sector": {"columna": 8, "publico": ["PUBLICO"]},
+        "lector": "slv_matricula",
+    },
+    "URY": {
+        "corte": "2025",
+        "fuente": "centros_educativos_uruguay_Publicas.xlsx (hojas escuelas_jardines, liceos, escuelas_tecnicas)",
+        "archivos": {"principal": "centros_educativos_uruguay_Publicas.xlsx"},
+        "sector": {"solo_publico": True},
+        "privadas_de_cima": True,
+        "lector": "ury_hojas",
+    },
+}

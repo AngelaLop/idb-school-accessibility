@@ -26,6 +26,8 @@ import shapefile as shp_lib
 from constants import COUNTRY_SCOPE, PIPELINE_ISOS, SCHEMA
 
 sys.stdout.reconfigure(encoding='utf-8')
+# Raíz del repo en sys.path para importar pipeline.fuentes_pais (bases nuevas por diccionario)
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 BASE = Path("data/schools/AR")
 RESULTS = Path("results")
@@ -67,6 +69,48 @@ def save_cima(df, iso):
 
     base_df.to_csv(out_path, index=False, encoding='utf-8')
     return out_path
+
+
+def fuente_disponible(iso):
+    """El país tiene base nueva en FUENTES_PAIS (constants.py) con su archivo en raw/<corte>/."""
+    from pipeline.fuentes_pais import disponible
+    return disponible(iso, BASE.parent.parent)
+
+
+def process_fuente(iso):
+    """Base nueva por diccionario (FUENTES_PAIS y pipeline/fuentes_pais.py).
+
+    Respalda la base CIMA anterior en processed/respaldo/ y la saca de processed/ (así save_cima no le pega la
+    revisión vieja por código), escribe {ISO}_total_cima.csv con el esquema de CIMA, {ISO}_atributos.csv con lo
+    demás que trae el archivo y results/QC/{ISO}_<corte>_cambios.csv con altas, bajas y coordenadas movidas.
+    Después se corren los Steps 02 y 04 del país y pipeline/04b_id_edificio.py."""
+    from datetime import date
+    from pipeline.constants import FUENTES_PAIS
+    from pipeline.fuentes_pais import construir_cima
+    try:
+        datos = BASE.parent.parent
+        cima, atr, cambios = construir_cima(iso, datos)
+        proc = BASE / iso / 'processed'
+        resp = proc / 'respaldo'
+        resp.mkdir(parents=True, exist_ok=True)
+        for f in [proc / f'{iso}_total_cima.csv', proc / f'{iso}_atributos.csv']:
+            if f.exists():
+                f.replace(resp / f'{f.stem}_{date.today():%Y%m%d}.csv')
+        save_cima(cima, iso)
+        atr.to_csv(proc / f'{iso}_atributos.csv', index=False, encoding='utf-8')
+        corte = FUENTES_PAIS[iso]['corte']
+        if len(cambios):
+            (RESULTS / 'QC').mkdir(parents=True, exist_ok=True)
+            cambios.to_csv(RESULTS / 'QC' / f'{iso}_{corte}_cambios.csv', index=False, encoding='utf-8')
+        record(iso, cima, note=f'Base nueva {corte} por diccionario (FUENTES_PAIS)')
+        c = cambios.cambio.value_counts().to_dict() if len(cambios) else {}
+        print(f"  {iso}: {len(cima):,} K-12 (Public={int((cima.sector == 'Public').sum()):,}, "
+              f"Private={int((cima.sector == 'Private').sum()):,}), sin coordenada "
+              f"{int(cima.latitud.isna().sum()):,}; cambios contra la base anterior {c}")
+    except Exception as e:
+        errors[iso] = str(e)
+        print(f"  {iso}: ERROR - {e}")
+        traceback.print_exc()
 
 
 def record(iso, df, note=''):
@@ -2194,8 +2238,17 @@ if __name__ == '__main__':
         'URY': process_URY,
     }
 
-    for iso in PIPELINE_ISOS:
-        processors[iso]()
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--countries", nargs="*", help="ISO3 (por defecto, todos los de PIPELINE_ISOS)")
+    ap.add_argument("--sin-diccionario", action="store_true",
+                    help="usa process_<ISO> aunque el país tenga base nueva en FUENTES_PAIS")
+    args = ap.parse_args()
+    for iso in (args.countries or PIPELINE_ISOS):
+        if not args.sin_diccionario and fuente_disponible(iso):
+            process_fuente(iso)
+        else:
+            processors[iso]()
 
     print()
     print("=" * 65)

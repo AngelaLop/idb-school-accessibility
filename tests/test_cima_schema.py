@@ -3,7 +3,7 @@
 import pandas as pd
 import pytest
 from conftest import REQUIRED_COLUMNS, _cima_path
-from pipeline.constants import CIMA_ENRICHED_COLUMNS
+from pipeline.constants import CIMA_EDIFICIO_COLUMNS, CIMA_ENRICHED_COLUMNS
 
 
 def load(iso):
@@ -60,6 +60,8 @@ class TestSchema:
 
     def test_step02_enriched_column_order_locked(self, iso):
         df = load(iso)
-        assert list(df.columns) == list(CIMA_ENRICHED_COLUMNS), (
+        # id_edificio y regla_edificio (04b) son opcionales al final
+        extra = [c for c in CIMA_EDIFICIO_COLUMNS if c in df.columns]
+        assert list(df.columns) == list(CIMA_ENRICHED_COLUMNS) + extra, (
             f"{iso}: finalized CIMA columns differ from canonical order"
         )

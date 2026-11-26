@@ -447,8 +447,36 @@ def load_cima(iso):
     return df
 
 
+# Claves de COUNTRY_CONFIG que describen el archivo crudo; con una base nueva por diccionario se reemplazan por las
+# columnas de {ISO}_atributos.csv (Step 01). Las demás (formatos de código, país, nivel) se conservan.
+_CLAVES_ARCHIVO = {"raw_file", "read_fn", "read_kwargs", "usecols", "text_replace", "field_indices", "id_col",
+                   "id_composite", "id_extract_col", "id_extract_regex", "id_synth_template", "adm1_col", "adm2_col",
+                   "qc_adm1_col", "qc_adm2_col", "locality_col", "locality_code_col", "street_col", "adm1_code_col",
+                   "adm2_code_col", "extra_cols"}
+
+
+def config_atributos(iso, cfg):
+    """Si el Step 01 dejó processed/{ISO}_atributos.csv (base nueva, FUENTES_PAIS), la dirección y el departamento y
+    municipio declarados se leen de ahí y no del archivo crudo anterior. FUENTES_PAIS[iso]["qc_02"] ajusta lo que
+    cambia respecto de la config del país (por ejemplo, Chile compara la provincia por código)."""
+    from constants import FUENTES_PAIS
+    atr = BASE / iso / "processed" / f"{iso}_atributos.csv"
+    if iso not in FUENTES_PAIS or not atr.exists():
+        return cfg
+    nuevo = {k: v for k, v in (cfg or {}).items() if k not in _CLAVES_ARCHIVO and k != "skip"}
+    nuevo.update({"raw_file": f"processed/{iso}_atributos.csv", "read_fn": "csv",
+                  "read_kwargs": {"encoding": "utf-8", "dtype": str}, "id_col": "id_centro",
+                  "adm1_col": "adm1_decl", "adm2_col": "adm2_decl", "locality_col": None, "street_col": "direccion",
+                  "adm1_code_col": "adm1_cod", "adm2_code_col": "adm2_cod"})
+    if cfg and "qc_adm1_col" in cfg and cfg["qc_adm1_col"] is None:
+        nuevo["qc_adm1_col"] = None
+    nuevo.update(FUENTES_PAIS[iso].get("qc_02", {}))
+    return nuevo
+
+
 def extract_addresses(iso, cfg):
     """Read raw file, return DataFrame with id_centro + address columns."""
+    cfg = config_atributos(iso, cfg)
     if cfg.get("skip") or cfg.get("raw_file") is None:
         return None
 

@@ -40,6 +40,7 @@ try:
         ADM2_ALIASES,
         ADM2_AGGREGATIONS,
         CIMA_ENRICHED_COLUMNS,
+        CIMA_EDIFICIO_COLUMNS,
         COORDINATE_QUALITY_PRECEDENCE,
         COORDINATE_QUALITY_VALUES_V2,
         COORDINATE_SOURCES,
@@ -59,6 +60,7 @@ except ImportError:
         ADM2_ALIASES,
         ADM2_AGGREGATIONS,
         CIMA_ENRICHED_COLUMNS,
+        CIMA_EDIFICIO_COLUMNS,
         COORDINATE_QUALITY_PRECEDENCE,
         COORDINATE_QUALITY_VALUES_V2,
         COORDINATE_SOURCES,
@@ -1858,7 +1860,10 @@ def finalize_cima_evidence(cima: pd.DataFrame,
     for col in CIMA_ENRICHED_COLUMNS:
         if col not in out.columns:
             out[col] = pd.NA
-    out = out.loc[:, list(CIMA_ENRICHED_COLUMNS)]
+    # id_edificio y regla_edificio (pipeline/04b_id_edificio.py) son opcionales: se conservan si ya están. Si el
+    # punto cambió en este Step 02, hay que volver a correr el 04b.
+    opcionales = [c for c in CIMA_EDIFICIO_COLUMNS if c in out.columns]
+    out = out.loc[:, list(CIMA_ENRICHED_COLUMNS) + opcionales]
 
     return out
 

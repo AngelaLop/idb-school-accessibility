@@ -36,6 +36,15 @@ RESULTS = Path("results")
 QC_REPORT = RESULTS / "qc_coordinate_report.csv"
 QC_DUPES = RESULTS / "qc_duplicate_coordinates.csv"
 CACHE_PATH = RESULTS / "geocode_cache.json"
+def leer_cima(path):
+    """CIMA con id_centro como texto. En una base recién construida (Step 01) las columnas de evidencia vienen vacías
+    y pandas 3 las lee como número; al escribirles texto ("centroid_cascade", el nombre del departamento) fallaba.
+    Una columna toda vacía se deja como objeto."""
+    cima = pd.read_csv(path, dtype={"id_centro": str})
+    for c in cima.columns:
+        if cima[c].isna().all():
+            cima[c] = cima[c].astype(object)
+    return cima
 
 # ADM1 aliases and country bounding boxes — single source of truth in
 # pipeline/constants.py. Previously duplicated here; the local copy diverged
@@ -190,7 +199,7 @@ def identify_targets(iso, addr_df=None):
     if not cima_path.exists():
         return pd.DataFrame(), set(), set(), set(), set(), set()
 
-    cima = pd.read_csv(cima_path, dtype={"id_centro": str})
+    cima = leer_cima(cima_path)
 
     # Preferred path: if Step 02 finalize already enriched the CIMA with v2
     # evidence columns, derive targets directly from the current base rather
@@ -707,7 +716,7 @@ def refresh_existing_compare_evidence(iso, cfg, extract_addresses_fn, dry_run=Fa
     if not cima_path.exists():
         return {"error": "CIMA file not found"}
 
-    cima = pd.read_csv(cima_path, dtype={"id_centro": str})
+    cima = leer_cima(cima_path)
     compare_mask = cima["latitud_geocoded"].notna() if "latitud_geocoded" in cima.columns else pd.Series(False, index=cima.index)
     # Restrict to TRUE compare rows: original GPS preserved with a geocoded
     # alternative stored for QC reference. Fill rows (coordinate_source in
@@ -793,7 +802,7 @@ def fill_centroid_missing(iso, cima_path, cfg, extract_addresses_fn, geocoders, 
     if policy is None:
         raise ValueError(f"No centroid lookup policy defined for {iso}")
 
-    cima = pd.read_csv(cima_path, dtype={"id_centro": str})
+    cima = leer_cima(cima_path)
     addr_df = extract_addresses_fn(iso, cfg) if cfg else None
 
     for col in ["coordinate_source", "geocode_source", "geocode_precision", "acceptance", "qc_centroid_bias"]:

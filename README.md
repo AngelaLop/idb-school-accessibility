@@ -145,12 +145,12 @@ idb-school-accessibility/
 ├── tests/                          # pytest suite; data-dependent tests skip without the bundle
 ├── notebooks/                      # Colab: OSRM for ARG/MEX/BRA, RWI extraction
 ├── docs/                           # Methodology, QC specs, audits, limitations log
-├── data/                           # NOT in git — the IDB data bundle mounts here (DATA_MANIFEST.md)
+├── data/                           # Folders in git (empty, .gitkeep); files from the IDB data bundle (DATA_MANIFEST.md)
 │   └── schools/
 │       ├── AR/<ISO>/raw/<corte>/   # New ministry files read by FUENTES_PAIS (§11)
 │       ├── AR/<ISO>/processed/     # CIMA files; new bases add <ISO>_atributos.csv and respaldo/ (§11)
 │       └── calculadora/<corte>/    # Calculadora base per country, <ISO>.parquet (school-level, §11)
-├── results/                        # Created by pipeline runs / shipped in the data bundle
+├── results/                        # Folders in git (empty); files from pipeline runs / the data bundle
 │   ├── QC/<ISO>_<corte>_cambios.csv     # New base vs previous CIMA base: added, dropped, moved (§11)
 │   └── calculadora/resumen_<corte>.csv  # Calculadora base: counts per country (§11)
 ├── DATA_MANIFEST.md                # External-input contract (sources, versions, layout)
@@ -409,16 +409,30 @@ Desde la raíz del repositorio. `<ISO>` es el código de tres letras del país.
 
 ### 11.4 Prueba con El Salvador y Chile (26 nov 2026)
 
-La prueba corre en una copia de los datos dentro de `data/` de este repositorio (fuera de git); el paquete de datos
-de CIMA no se toca. Para cada país hacen falta sus archivos en `raw/<corte>/` y la base CIMA vigente en `processed/`
-(`{ISO}_total_cima.csv`, `_schools_with_context.csv`, `_total.csv`, `_schools_clean.csv`). Además:
-`data/bounderys/LAC/`, `data/schools/AR/LAC_merged.csv`, `results/geocode_cache.json`, `results/geocode_results.csv`
-y, para El Salvador, `raw/CE_2024 El Salvador.xlsx` y `raw/SLV_municipio_centroids.csv`. Los archivos nuevos
-van en `data/schools/AR/SLV/raw/2025/` (matrícula 2024 por centro y `centros_sv.csv`) y en
-`data/schools/AR/CHL/raw/2026/` (directorio 2026 y resumen de matrícula por unidad educativa); los nombres están en
-`FUENTES_PAIS`. `results/geocode_results.csv` tiene que ser el registro completo del paquete de datos: la prueba
-`test_no_ghost_geocodes` revisa que cada coordenada geocodificada de la base CIMA tenga su fila ahí. Con
-`uv sync` se instala `dbfread`.
+La prueba corre en una copia de los datos dentro de `data/` y `results/` de este repositorio; el paquete de datos
+de CIMA no se toca. Las carpetas ya vienen en el repositorio, vacías (cada una con un `.gitkeep`); los archivos no
+van a git. Antes de correr, cada archivo tiene que estar en su carpeta con este nombre exacto:
+
+| Carpeta | Archivo | Qué es | Paso que lo lee |
+|---|---|---|---|
+| `data/schools/AR/SLV/raw/2025/` | `MATRICULA-2024-POR-CE_GRADO-Y-SEXO_DOCENTES_publicar-oficial.xlsx`, `centros_sv.csv` | matrícula 2024 por centro y coordenadas del ministerio | 01 |
+| `data/schools/AR/SLV/raw/` | `CE_2024 El Salvador.xlsx`, `SLV_municipio_centroids.csv` | padrón de CIMA y centro de cada municipio | 01, 04 |
+| `data/schools/AR/CHL/raw/2026/` | `20261013_Directorio_Oficial_EE_2026_20260430_WEB.csv`, `20261020_Resumen_matrícula_UE_2026_20260430_PUBL.csv` | directorio 2026 y resumen de matrícula por unidad educativa | 01 |
+| `data/schools/AR/<ISO>/processed/` | `<ISO>_total_cima.csv`, `<ISO>_total.csv`, `<ISO>_schools_with_context.csv`, `<ISO>_schools_clean.csv` | base CIMA vigente, del paquete de datos | 01, 02, 04, 04b, 05 |
+| `data/schools/AR/` | `LAC_merged.csv` | base regional | 05 |
+| `data/bounderys/LAC/level 1/` y `level 2/` | `lac-level-1.shp`, `lac-level-2.shp` (con sus archivos `.dbf`, `.shx`, `.prj`) | límites de departamento y municipio | 02, 04 |
+| `results/` | `geocode_cache.json`, `geocode_results.csv` | memoria y registro completo de geocodificación del paquete | 02, 04, pruebas |
+
+El nombre de cada archivo del ministerio y la carpeta del corte (`raw/2025/`, `raw/2026/`) los fija `FUENTES_PAIS`;
+si el archivo principal no está con ese nombre, el Step 01 sigue con `process_<ISO>` en vez del diccionario, sin aviso. `results/geocode_results.csv`
+tiene que ser el registro completo del paquete: la prueba `test_no_ghost_geocodes` revisa que cada coordenada
+geocodificada de la base CIMA tenga su fila ahí. Con `uv sync` se instala `dbfread`.
+
+Para repetir la prueba hay que volver a copiar desde el paquete los archivos de `processed/` y los dos de
+`results/`: el Step 01 reemplaza `{ISO}_total_cima.csv` (deja la anterior en `processed/respaldo/` con la fecha del
+día) y el Step 04 agrega filas al registro de geocodificación. Las rutas de los Steps 01, 02 y 04 están escritas
+desde la raíz del repositorio: `IDB_ACCESS_DATA_ROOT` solo lo respetan los Steps 04b, 05 y 05b, así que la prueba se
+corre con los datos en `data/` de este repositorio.
 
 ```bash
 uv run python pipeline/01_build_cima.py --countries SLV CHL

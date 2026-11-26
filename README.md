@@ -29,6 +29,7 @@ Two travel-time methodologies are computed side by side:
 flowchart TB
     subgraph inputs["External inputs — data/, ~68 GB, not in git (DATA_MANIFEST.md)"]
         RAW[("Ministry school<br/>registries, 23 countries")]
+        NEW[("New ministry files<br/>raw/corte/ (FUENTES_PAIS)")]
         BND[("BID admin polygons<br/>ADM0/1/2")]
         WP[("WorldPop 2023<br/>100m + 1km rasters")]
         POV[("IDB poverty +<br/>Meta RWI")]
@@ -42,7 +43,9 @@ flowchart TB
         S02["02 QC coordinates<br/>+ schema-v2 finalize"]
         S03["03 coverage vs<br/>official universe"]
         S04["04 geocode missing<br/>(ArcGIS / Photon / Nominatim)"]
+        S04b["04b id_edificio<br/>(building rule, §11)"]
         S05["05 K-12 school base<br/>(id_edificio)"]
+        S05b["05b calculadora base<br/>(public K-12, 61 cols, §11)"]
     end
 
     subgraph phaseB["Phase B — context and accessibility"]
@@ -56,7 +59,9 @@ flowchart TB
     end
 
     subgraph outputs["Outputs of record"]
-        CIMA["ISO_total_cima.csv × 22<br/>(47-col schema v2)"]
+        CIMA["ISO_total_cima.csv × 22<br/>(47-col schema v2 + id_edificio)"]
+        ATR["ISO_atributos.csv<br/>(new bases, §11)"]
+        CALC["calculadora/corte/ISO.parquet<br/>(digital learning calculator)"]
         K12["LAC_schools_k12_*.csv<br/>529,773 schools"]
         FMMOUT["accessibility_fmm_scl.csv<br/>2,330,256 rows / 22 countries"]
         OSRMOUT["accessibility_osrm_scl.csv<br/>700,050 rows / 19 countries"]
@@ -64,13 +69,22 @@ flowchart TB
     end
 
     RAW --> S01
+    NEW --> S01
+    S01 --> ATR
     S00 --> S01
     S01 --> S02
     BND --> S02
     S02 --> S03
     S02 <--> S04
     S02 --> CIMA
+    S04 --> S04b
+    S04b --> CIMA
+    ATR --> S02
+    ATR --> S04b
     CIMA --> S05
+    CIMA --> S05b
+    ATR --> S05b
+    S05b --> CALC
     S05 --> S07s
     WP --> S06
     POV --> S06
@@ -132,10 +146,16 @@ idb-school-accessibility/
 ├── notebooks/                      # Colab: OSRM for ARG/MEX/BRA, RWI extraction
 ├── docs/                           # Methodology, QC specs, audits, limitations log
 ├── data/                           # NOT in git — the IDB data bundle mounts here (DATA_MANIFEST.md)
+│   └── schools/
+│       ├── AR/<ISO>/raw/<corte>/   # New ministry files read by FUENTES_PAIS (§11)
+│       ├── AR/<ISO>/processed/     # CIMA files; new bases add <ISO>_atributos.csv and respaldo/ (§11)
+│       └── calculadora/<corte>/    # Calculadora base per country, <ISO>.parquet (school-level, §11)
 ├── results/                        # Created by pipeline runs / shipped in the data bundle
+│   ├── QC/<ISO>_<corte>_cambios.csv     # New base vs previous CIMA base: added, dropped, moved (§11)
+│   └── calculadora/resumen_<corte>.csv  # Calculadora base: counts per country (§11)
 ├── DATA_MANIFEST.md                # External-input contract (sources, versions, layout)
 ├── definitions.md                  # Urban/semi-urban/dispersed thresholds
-└── pyproject.toml + uv.lock        # Pinned environment (uv)
+└── pyproject.toml + uv.lock        # Pinned environment (uv); dbfread added for .dbf ministry files (PER)
 ```
 
 ---
@@ -167,7 +187,9 @@ schools can be `out_of_bounds` under the mainland bbox semantics).
 
 Full spec with per-label rules, counts, and country notes:
 **`docs/coordinate_quality_spec.md`**. Column contract: `CIMA_ENRICHED_COLUMNS`
-(47 columns) in `pipeline/constants.py`.
+(47 columns) in `pipeline/constants.py`, plus two optional trailing columns,
+`id_edificio` and `regla_edificio` (`CIMA_EDIFICIO_COLUMNS`), written by Step 04b
+and kept by Step 02 finalize (§11).
 
 ---
 
@@ -224,7 +246,7 @@ unnamed census sections and the education budget is national (ANEP).
 
 ---
 
-## 8. Pipeline status (2026-07-03)
+## 8. Pipeline status (2026-07-03; §11 rows 2026-11-26)
 
 | Step | Scope | Status |
 |---|---|---|
@@ -239,6 +261,9 @@ unnamed census sections and the education budget is national (ANEP).
 | 09 FMM | 22 | Done (2,330,256 SCL rows) |
 | 09b OSRM | 19 of 22 | ARG / BRA / MEX pending via Colab (`notebooks/colab_osrm_country.ipynb`) |
 | 10 / 10b Aggregate | per methodology | Done for computed scopes |
+| 01 new bases by dictionary (§11) | 11 countries in `FUENTES_PAIS` | Reader checked in 10 countries against the calculadora 2025 readers; run through 01 to 05b for SLV and CHL only |
+| 04b id_edificio (§11) | SLV, CHL | Tested; other countries keep the Step 05 cascade |
+| 05b calculadora base (§11) | SLV, CHL | Tested |
 
 ---
 
@@ -254,8 +279,11 @@ storage; override locations with `IDB_ACCESS_DATA_ROOT` / `IDB_ACCESS_RESULTS_RO
 uv run python pipeline/run_all.py
 
 # On-demand steps
+uv run python pipeline/01_build_cima.py --countries {ISO}   # one country (new base by FUENTES_PAIS, §11)
 uv run python pipeline/04_geocode_missing.py --countries {ISO}
+uv run python pipeline/04b_id_edificio.py --countries {ISO}                       # §11
 uv run python pipeline/05_base_k_12_clean.py --countries all
+uv run python pipeline/05b_base_calculadora.py --countries {ISO} --corte {corte}   # §11
 uv run python pipeline/06_pop_grid.py --countries all
 uv run python pipeline/07_schools_context.py --step join   # then: lac, lac-clean
 uv run python pipeline/09_travel_time_fmm.py
@@ -266,6 +294,10 @@ uv run python pipeline/10b_accessibility_aggregate_osrm.py
 # Tests
 uv run pytest tests/ -q
 ```
+
+`run_all.py` runs Step 01 for every country: a country with its files in
+`data/schools/AR/<ISO>/raw/<corte>/` is rebuilt from `FUENTES_PAIS` (§11). Use
+`01_build_cima.py --sin-diccionario` to force the original `process_<ISO>`.
 
 Reproducibility notes: the Python environment is bit-pinned; the known
 provenance gaps (OSM `latest` extracts, untagged OSRM image, per-run manifest)
@@ -281,6 +313,7 @@ in the CIMA files.
 | Source | Coverage | Resolution | Use |
 |---|---|---|---|
 | Ministry school registries | 23 countries | School-level | Locations, levels, sector |
+| New ministry files 2024 to 2026 (`FUENTES_PAIS`, §11) | 11 countries | School-level | Same, plus address, shifts, enrollment, internet, building code |
 | BID admin polygons | LAC | ADM0/1/2 (12,531 ADM2) | Geographic frame |
 | WorldPop 2023 (CN, R2025A) | Global | 100 m + 1 km | School-age population |
 | MAP friction (Weiss et al. 2020) | Global | 1 km | FMM travel cost |
@@ -308,7 +341,10 @@ K-12 en 61 columnas. Los indicadores de accesibilidad (Steps 06 a 10) se recalcu
 | 05 | Si la base CIMA trae `id_edificio` (04b), lo usa (`match_path` = `0_cima_04b`). Si no, el cruce de siempre. |
 | 05b (nuevo) | Base de la calculadora: públicas K-12 en 61 columnas, desde la base CIMA y los atributos. |
 
-Los países sin archivo en `raw/<corte>/` siguen con `process_<ISO>` y no cambian.
+Los países sin archivo en `raw/<corte>/` siguen con `process_<ISO>` y no cambian. El paso 8 de
+`docs/guia_actualizar_base_pais.md` (editar `process_<ISO>` en el Step 01) queda reemplazado por el diccionario; el
+resto de esa guía (perfilar el archivo, comparar cortes, decidir qué hacer con las bajas) sigue valiendo. El Step 03
+(cobertura) no se probó con bases del diccionario.
 
 ### 11.2 El diccionario `FUENTES_PAIS`
 
@@ -320,7 +356,8 @@ del censo de Colombia) va en una función corta en `pipeline/fuentes_pais.py`, q
 diccionario.
 
 Hoy tiene 11 países: Argentina, Belice, Chile, Colombia, Costa Rica, Rep. Dominicana, Ecuador, Panamá, Perú,
-El Salvador y Uruguay. Ecuador tiene `"correr": False` (la base 2025 no trae 1.006 códigos).
+El Salvador y Uruguay. Ecuador tiene `"correr": False` (la base 2025 no trae 1.006 códigos). El `corte` de cada
+país es el año del archivo: 2024 en Rep. Dominicana; 2026 en Chile, Costa Rica y Panamá; 2025 en los demás.
 
 - Sector: el lector deja públicas y privadas. Si el archivo trae solo públicas (Uruguay, Panamá, Ecuador),
   `"privadas_de_cima": True` conserva las privadas de la base CIMA anterior.
@@ -359,7 +396,8 @@ Desde la raíz del repositorio. `<ISO>` es el código de tres letras del país.
    uv run python pipeline/05_base_k_12_clean.py --countries <ISO>
    ```
 
-6. Base de la calculadora. Deja `data/schools/calculadora/<corte>/<ISO>.parquet` (dato por escuela: no va a git ni
+6. Base de la calculadora. `--corte` es el nombre del corte de la calculadora (por ejemplo 2025), no el del
+   archivo del ministerio. Deja `data/schools/calculadora/<corte>/<ISO>.parquet` (dato por escuela: no va a git ni
    a una página pública) y una fila por país en `results/calculadora/resumen_<corte>.csv`:
 
    ```bash
@@ -375,7 +413,12 @@ La prueba corre en una copia de los datos dentro de `data/` de este repositorio 
 de CIMA no se toca. Para cada país hacen falta sus archivos en `raw/<corte>/` y la base CIMA vigente en `processed/`
 (`{ISO}_total_cima.csv`, `_schools_with_context.csv`, `_total.csv`, `_schools_clean.csv`). Además:
 `data/bounderys/LAC/`, `data/schools/AR/LAC_merged.csv`, `results/geocode_cache.json`, `results/geocode_results.csv`
-y, para El Salvador, `raw/CE_2024 El Salvador.xlsx` y `raw/SLV_municipio_centroids.csv`.
+y, para El Salvador, `raw/CE_2024 El Salvador.xlsx` y `raw/SLV_municipio_centroids.csv`. Los archivos nuevos
+van en `data/schools/AR/SLV/raw/2025/` (matrícula 2024 por centro y `centros_sv.csv`) y en
+`data/schools/AR/CHL/raw/2026/` (directorio 2026 y resumen de matrícula por unidad educativa); los nombres están en
+`FUENTES_PAIS`. `results/geocode_results.csv` tiene que ser el registro completo del paquete de datos: la prueba
+`test_no_ghost_geocodes` revisa que cada coordenada geocodificada de la base CIMA tenga su fila ahí. Con
+`uv sync` se instala `dbfread`.
 
 ```bash
 uv run python pipeline/01_build_cima.py --countries SLV CHL

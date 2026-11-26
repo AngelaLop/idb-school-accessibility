@@ -181,3 +181,20 @@ def test_salida_61_columnas():
     assert len(base.COLS) == 61
     assert len(set(base.COLS)) == 61
     assert base.COLS[:5] == ["pais_iso", "corte", "id_centro", "id_fila", "id_edificio"]
+
+
+def test_05b_escribe_csv_igual_al_parquet(tmp_path, monkeypatch):
+    """El 05b deja <ISO>.csv junto a <ISO>.parquet, con las mismas filas, columnas y códigos (ceros a la izquierda)."""
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("p05b", Path(__file__).parent.parent / "pipeline" / "05b_base_calculadora.py")
+    p05b = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(p05b)
+    o = pd.DataFrame({"codigo": ["00123", "045"], "nombre": ["Escuela Núñez", "Liceo Peñalolén"], "lat": [13.7, -33.4]})
+    r = {"pais_iso": "SLV", "instituciones_k12": 2, "edificios": 2, "sin_coordenada": 0, "coordenada_no_buena": 0}
+    monkeypatch.setattr(p05b, "armar", lambda *a, **k: (o, r))
+    monkeypatch.setattr(p05b, "RESULTS_ROOT", tmp_path / "results")
+    p05b.main(["--countries", "SLV", "--corte", "2025", "--salida", str(tmp_path / "calc")])
+    pq = pd.read_parquet(tmp_path / "calc" / "2025" / "SLV.parquet")
+    csv = pd.read_csv(tmp_path / "calc" / "2025" / "SLV.csv", dtype={"codigo": str}, encoding="utf-8-sig")
+    pd.testing.assert_frame_equal(pq, csv)

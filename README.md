@@ -107,11 +107,9 @@ idb-school-accessibility/
 │   ├── 02_qc_coordinates.py        # QC + schema-v2 finalize (owns coordinate_quality)
 │   ├── 03_coverage_assessment.py   # Coverage vs official universe
 │   ├── 04_geocode_missing.py       # Geocoder cascade + centroid fill (score-based QC)
-│   ├── 05_base_k_12_clean.py       # id_edificio resolution + 14-col school base
 │   ├── 04b_id_edificio.py          # id_edificio by the building rule, into the CIMA file (§11)
+│   ├── 05_base_k_12_clean.py       # 14-col school base (takes id_edificio from 04b when present)
 │   ├── 05b_base_calculadora.py     # Calculadora base: public K-12, 61 cols, from the CIMA file (§11)
-│   ├── fuentes_pais.py             # Step 01 general reader for new ministry files (FUENTES_PAIS, §11)
-│   ├── calculadora/                # Standard input format, building rule, calculadora base (§11)
 │   ├── 06_pop_grid.py              # WorldPop 1km grid (pop, area_class, RWI, poverty)
 │   ├── 07_friction_clip.py         # Clip MAP friction surfaces per country
 │   ├── 07_schools_context.py       # Schools + grid context → LAC K-12 base
@@ -120,11 +118,17 @@ idb-school-accessibility/
 │   ├── 09b_osrm_build_and_run.sh   # OSRM graph build + server driver (bash/Docker)
 │   ├── 10_accessibility_aggregate.py    # FMM → SCL long format
 │   ├── 10b_accessibility_aggregate_osrm.py  # OSRM → SCL long format
-│   ├── constants.py                # Single source of truth (scope, schema, enums)
+│   ├── constants.py                # Single source of truth (scope, schema, enums, FUENTES_PAIS)
+│   ├── fuentes_pais.py             # Step 01 general reader for new ministry files (FUENTES_PAIS, §11)
+│   ├── calculadora/                # Standard input format, building rule, calculadora base (§11)
 │   ├── qc_core.py                  # Shared QC helpers
+│   ├── qc_pre_history.py           # Pre-cleaning events of Step 01, for the dashboard QC matrix
+│   ├── country_info_levels.py      # Per-country information table for the dashboard (step 03)
+│   ├── export_dashboard_data.py    # Dashboard exports (SQLite + JSON/CSV)
+│   ├── maintenance/                # One-off repairs (restore_geocode_ledger.py)
 │   ├── _paths.py                   # DATA_ROOT / RESULTS_ROOT (env-var overridable)
 │   └── run_all.py                  # Steps 01–03 in sequence
-├── tests/                          # pytest suite (857 tests; data-dependent tests skip without the bundle)
+├── tests/                          # pytest suite; data-dependent tests skip without the bundle
 ├── notebooks/                      # Colab: OSRM for ARG/MEX/BRA, RWI extraction
 ├── docs/                           # Methodology, QC specs, audits, limitations log
 ├── data/                           # NOT in git — the IDB data bundle mounts here (DATA_MANIFEST.md)

@@ -2,7 +2,8 @@
 
 **Scope.** Everything under `data/` (67.97 GB, 2,873 files as of 2026-07-03) is
 deliberately **not tracked in git** (`.gitignore` § Data): raw ministry files and
-licensed rasters live on IDB servers / OneDrive. This manifest is the contract that
+licensed rasters live on IDB servers / OneDrive. Since 2026-11-26 git tracks only the empty folder
+layout that Steps 01 to 05b need (one `.gitkeep` per folder; README §11.4). This manifest is the contract that
 makes the repo reproducible anyway: it records what must be placed where, from which
 source, at which version, before running the pipeline.
 

@@ -7,6 +7,7 @@ Entrada (data/schools/AR/<ISO>/processed/): {ISO}_total_cima.csv con id_edificio
 {ISO}_schools_with_context.csv.
 Salida:
     data/schools/calculadora/<corte>/<ISO>.parquet   dato por escuela: no va a git ni a una página pública
+    data/schools/calculadora/<corte>/<ISO>.csv       lo mismo en CSV (UTF-8 con BOM, abre bien en Excel), para revisar
     results/calculadora/resumen_<corte>.csv          conteos por país
 
 Uso, desde la raíz del repositorio:
@@ -55,10 +56,11 @@ def main(argv=None):
         d = a.salida / a.corte
         d.mkdir(parents=True, exist_ok=True)
         o.to_parquet(d / f"{iso}.parquet", index=False)
+        o.to_csv(d / f"{iso}.csv", index=False, encoding="utf-8-sig")
         res.append(r)
         print(f"{iso}: {r['instituciones_k12']:,} instituciones K-12, {r['edificios']:,} edificios, "
               f"{r['sin_coordenada']:,} sin coordenada, {r['coordenada_no_buena']:,} con coordenada no buena "
-              f"-> {d / f'{iso}.parquet'}", flush=True)
+              f"-> {d / f'{iso}.parquet'} y .csv", flush=True)
     R = actualizar(pd.DataFrame(res), RESULTS_ROOT / "calculadora" / f"resumen_{a.corte}.csv", "pais_iso")
     print(R[["pais_iso", "instituciones_k12", "edificios", "sin_coordenada", "coordenada_no_buena"]]
           .to_string(index=False))

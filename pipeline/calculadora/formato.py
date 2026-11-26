@@ -1,11 +1,11 @@
-"""Formato de entrada del paso 05b: un csv UTF-8 por país, una fila por institución.
+"""Formato estándar de una base nueva: un csv UTF-8 por país, una fila por institución.
 
 Es la tabla de digital_learning_calculator/docs/43_plan_modelo_y_cli.md, sección 3 (lo que se le pide a CIMA), más
-adm1_cod y adm2_cod para los países que comparan el punto por código oficial (Colombia, Chile).
+adm1_cod y adm2_cod para los países que comparan el punto por código oficial (Colombia, Chile). Si una base llega
+así, en FUENTES_PAIS (pipeline/constants.py) basta con "lector": "estandar" y el nombre del archivo. Es también la
+salida del lector general (pipeline/fuentes_pais.py).
 
-Archivo: <salida>/<corte>/<ISO>.csv (por defecto data/schools/calculadora/<corte>/<ISO>.csv).
-Obligatorias: id_centro, latitud, longitud y los cuatro nivel_*. Las demás pueden faltar o venir vacías; lo que falte
-se completa con CIMA (data/schools/AR/<ISO>/processed) o con el corte anterior, y si no, queda vacío.
+Obligatorias: id_centro, latitud, longitud y los cuatro nivel_*.
 """
 from __future__ import annotations
 

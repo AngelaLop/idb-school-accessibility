@@ -129,6 +129,53 @@ def test_codigo_del_ministerio_manda():
     assert set(y.regla_edificio) == {"codigo_ministerio"}
 
 
+# ---------------------------------------------------------------- lector por diccionario (Step 01)
+def test_lector_general_sector_filtros_niveles(tmp_path):
+    from pipeline import fuentes_pais
+    pd.DataFrame({
+        "Code": ["1", "2", "3", "4"], "Name": ["A", "B", "C", "D"], "Sector": ["Government", "Private", "Aided", "Government"],
+        "Level_": ["Primary", "Secondary", "Preschool", "Tertiary"], "Lat": ["13,5", "13,6", "13,7", "13,8"],
+        "Lon": ["-89", "-89", "-89", "-89"]}).to_csv(tmp_path / "base.csv", index=False)
+    cfg = {"archivos": {"principal": "base.csv"}, "lectura": {"tipo": "csv"},
+           "sector": {"columna": "Sector", "privado": ["Private"]},
+           "filtros": {"Level_": ["Preschool", "Primary", "Secondary"]},
+           "columnas": {"id_centro": "Code", "nombre": "Name", "latitud": "Lat", "longitud": "Lon"},
+           "niveles": {"nivel_inicial": {"valor": ("Level_", ["Preschool"])},
+                       "nivel_primaria": {"valor": ("Level_", ["Primary"])},
+                       "nivel_secalta": {"valor": ("Level_", ["Secondary"])}},
+           "coordenada": {"decimal": ","}, "lector": "general"}
+    y = fuentes_pais._cerrar(fuentes_pais.leer_general(cfg, tmp_path), cfg)
+    assert y.id_centro.tolist() == ["1", "2", "3"]
+    assert y.sector.tolist() == ["publico", "privado", "publico"]
+    assert y.nivel_primaria.tolist() == [1, 0, 0] and y.nivel_secalta.tolist() == [0, 1, 0]
+    assert y.latitud.tolist() == [13.5, 13.6, 13.7]
+
+
+def test_lector_estandar(tmp_path):
+    from pipeline import fuentes_pais
+    pd.DataFrame([_fila(1, sector="publico"), _fila(2, sector="privado"), _fila(3, estado="cerrada")]) \
+        .to_csv(tmp_path / "XXX.csv", index=False)
+    y = fuentes_pais.estandar({"archivos": {"principal": "XXX.csv"}}, tmp_path)
+    assert y.id_centro.tolist() == ["1", "2"]
+    assert y.sector.tolist() == ["publico", "privado"]
+
+
+def test_04b_publica_y_privada_no_comparten_edificio():
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("p04b", Path(__file__).parent.parent / "pipeline" / "04b_id_edificio.py")
+    p04b = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(p04b)
+    cima = pd.DataFrame({"id_centro": ["1", "2", "3"], "nombre_centro": ["A", "B", "C"],
+                         "sector": ["Public", "Private", "Public"], "coordinate_quality": "gps_validated",
+                         "nivel_primaria": [1, 1, 0], "nivel_secbaja": 0, "nivel_secalta": [0, 0, 1],
+                         "latitud": 13.5, "longitud": -89.0})
+    e = p04b.asignar("XXX", cima, None)
+    assert e.id_edificio[0] == e.id_edificio[2]       # públicas del mismo punto, niveles distintos
+    assert e.id_edificio[1] != e.id_edificio[0]       # la privada queda aparte
+    assert e.id_edificio[1].startswith("XXX_PRIV")
+
+
 # ---------------------------------------------------------------- salida
 def test_salida_61_columnas():
     assert len(base.COLS) == 61

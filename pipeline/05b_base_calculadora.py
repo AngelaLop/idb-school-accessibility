@@ -1,17 +1,16 @@
-"""Paso 05b: base revisada de un país para la calculadora de aprendizaje digital, con id_edificio.
+"""Paso 05b: base de la calculadora de aprendizaje digital del BID desde la base final de CIMA.
 
-Entrada: <salida>/<corte>/<ISO>.csv en el formato de pipeline/calculadora/formato.py.
-Usa, si están: data/schools/AR/<ISO>/processed (base de CIMA: coordenada, calidad, área, turnos),
-data/bounderys/LAC (límites del BID), <salida>/<corte>/<ISO>_geocodificadas.csv (paso 05c) y, con --previo,
-<salida>/<previo>/<ISO>.parquet (corte anterior).
+Corre después de los Steps 01, 02, 04, 04b (y, si se quiere area_class y cell_id con el punto nuevo, 06 y 07).
+Deja las públicas K-12 de cada país en las 61 columnas que usa la calculadora (pipeline/calculadora/base.py).
 
+Entrada (data/schools/AR/<ISO>/processed/): {ISO}_total_cima.csv con id_edificio, {ISO}_atributos.csv y, si está,
+{ISO}_schools_with_context.csv.
 Salida:
-    <salida>/<corte>/<ISO>.parquet               una fila por institución K-12, 61 columnas (dato por escuela)
-    results/calculadora/resumen_<corte>.csv      conteos por país (instituciones, edificios, coordenada, filtros)
-    results/calculadora/validacion_<corte>.csv   regla de edificios contra el código del ministerio, si hay código
+    data/schools/calculadora/<corte>/<ISO>.parquet   dato por escuela: no va a git ni a una página pública
+    results/calculadora/resumen_<corte>.csv          conteos por país
 
 Uso, desde la raíz del repositorio:
-    uv run python pipeline/05b_base_calculadora.py --countries SLV,CHL --corte 2025 --previo 2024
+    uv run python pipeline/05b_base_calculadora.py --countries SLV CHL --corte 2025
 """
 from __future__ import annotations
 
@@ -26,12 +25,7 @@ sys.path.insert(0, str(ROOT))
 sys.stdout.reconfigure(encoding="utf-8")
 
 from pipeline._paths import DATA_ROOT, RESULTS_ROOT  # noqa: E402
-from pipeline.calculadora.base import procesar  # noqa: E402
-from pipeline.calculadora.formato import leer_entrada  # noqa: E402
-
-
-def leer_geocod(f: Path):
-    return pd.read_csv(f, dtype={"id_centro": str}) if f.exists() else None
+from pipeline.calculadora.base import armar  # noqa: E402
 
 
 def actualizar(nuevo: pd.DataFrame, f: Path, k: str):
@@ -46,34 +40,28 @@ def actualizar(nuevo: pd.DataFrame, f: Path, k: str):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--countries", required=True, help="ISO3 separados por coma")
-    ap.add_argument("--corte", required=True, help="año o fecha del corte, por ejemplo 2025")
-    ap.add_argument("--previo", default=None, help="corte anterior para completar lo que falte, por ejemplo 2024")
-    ap.add_argument("--internet-previo", default="", help="países que toman el internet del corte anterior (ARG,PER)")
-    ap.add_argument("--salida", type=Path, default=DATA_ROOT / "schools" / "calculadora",
-                    help="carpeta de la base revisada (por defecto data/schools/calculadora)")
+    ap.add_argument("--countries", nargs="+", required=True)
+    ap.add_argument("--corte", required=True, help="nombre del corte de la calculadora, por ejemplo 2025")
+    ap.add_argument("--previo", default=None, help="corte anterior de la calculadora (para --internet-previo)")
+    ap.add_argument("--internet-previo", nargs="*", default=[],
+                    help="países sin internet en la base nueva que toman el del corte anterior (ARG PER)")
+    ap.add_argument("--salida", type=Path, default=DATA_ROOT / "schools" / "calculadora")
     a = ap.parse_args(argv)
-    cima_dir = DATA_ROOT / "schools" / "AR"
-    inet = {s.strip().upper() for s in a.internet_previo.split(",") if s.strip()}
-    res, val = [], []
-    for iso in [s.strip().upper() for s in a.countries.split(",") if s.strip()]:
-        d = a.salida / a.corte
-        x, filtros = leer_entrada(d / f"{iso}.csv", iso)
+    res = []
+    for iso in a.countries:
+        proc = DATA_ROOT / "schools" / "AR" / iso / "processed"
         previo = a.salida / a.previo / f"{iso}.parquet" if a.previo else None
-        geocod = leer_geocod(d / f"{iso}_geocodificadas.csv")
-        out, r, v = procesar(iso, a.corte, x, filtros, cima_dir, previo, geocod, iso in inet)
-        out.to_parquet(d / f"{iso}.parquet", index=False)
+        o, r = armar(iso, a.corte, proc, previo, iso in a.internet_previo)
+        d = a.salida / a.corte
+        d.mkdir(parents=True, exist_ok=True)
+        o.to_parquet(d / f"{iso}.parquet", index=False)
         res.append(r)
-        if v:
-            val.append(v)
-        print(f"{iso}: {r['instituciones_k12']} instituciones K-12, {r['edificios']} edificios, "
-              f"{r['sin_coordenada']} sin coordenada, {r['rev_no_buena']} con coordenada no buena -> "
-              f"{d / f'{iso}.parquet'}", flush=True)
+        print(f"{iso}: {r['instituciones_k12']:,} instituciones K-12, {r['edificios']:,} edificios, "
+              f"{r['sin_coordenada']:,} sin coordenada, {r['coordenada_no_buena']:,} con coordenada no buena "
+              f"-> {d / f'{iso}.parquet'}", flush=True)
     R = actualizar(pd.DataFrame(res), RESULTS_ROOT / "calculadora" / f"resumen_{a.corte}.csv", "pais_iso")
-    print(R[["pais_iso", "instituciones_k12", "edificios", "sin_coordenada", "rev_buena", "rev_no_buena"]]
+    print(R[["pais_iso", "instituciones_k12", "edificios", "sin_coordenada", "coordenada_no_buena"]]
           .to_string(index=False))
-    if val:
-        actualizar(pd.DataFrame(val), RESULTS_ROOT / "calculadora" / f"validacion_{a.corte}.csv", "iso")
 
 
 if __name__ == "__main__":

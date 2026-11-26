@@ -77,6 +77,31 @@ def fuente_disponible(iso):
     return disponible(iso, BASE.parent.parent)
 
 
+def revisar_raw(isos):
+    """Antes de tocar ningún archivo: si raw/<corte>/ de un país de FUENTES_PAIS tiene archivos pero falta alguno de
+    los declarados (nombre cambiado, archivo de otro corte), se detiene con la lista de lo que falta y lo que hay.
+    Una carpeta vacía no es error: el país sigue con process_<ISO>, y se avisa."""
+    from pipeline.constants import FUENTES_PAIS
+    from pipeline.fuentes_pais import carpeta, en_carpeta, estado, faltantes
+    datos = BASE.parent.parent
+    malos = []
+    for iso in isos:
+        e = estado(iso, datos)
+        if e == "vacia":
+            print(f"  {iso}: raw/{FUENTES_PAIS[iso]['corte']}/ sin archivos; se usa process_{iso}")
+        elif e == "incompleta":
+            malos.append(iso)
+            print(f"  {iso}: ERROR - en {carpeta(iso, datos)} faltan archivos de FUENTES_PAIS (pipeline/constants.py)")
+            for f in faltantes(iso, datos):
+                print(f"      falta: {f}")
+            for f in en_carpeta(iso, datos):
+                print(f"      hay:   {f}")
+    if malos:
+        print(f"\nStep 01 detenido sin escribir nada ({', '.join(malos)}). Corregir el nombre del archivo o la "
+              "entrada de FUENTES_PAIS; para usar process_<ISO> a propósito, --sin-diccionario.")
+        sys.exit(1)
+
+
 def process_fuente(iso):
     """Base nueva por diccionario (FUENTES_PAIS y pipeline/fuentes_pais.py).
 
@@ -2244,6 +2269,8 @@ if __name__ == '__main__':
     ap.add_argument("--sin-diccionario", action="store_true",
                     help="usa process_<ISO> aunque el país tenga base nueva en FUENTES_PAIS")
     args = ap.parse_args()
+    if not args.sin_diccionario:
+        revisar_raw(args.countries or PIPELINE_ISOS)
     for iso in (args.countries or PIPELINE_ISOS):
         if not args.sin_diccionario and fuente_disponible(iso):
             process_fuente(iso)

@@ -420,7 +420,7 @@ van a git. Antes de correr, cada archivo tiene que estar en su carpeta con este 
 | `data/schools/AR/CHL/raw/2026/` | `20261013_Directorio_Oficial_EE_2026_20260430_WEB.csv`, `20261020_Resumen_matrícula_UE_2026_20260430_PUBL.csv` | directorio 2026 y resumen de matrícula por unidad educativa | 01 |
 | `data/schools/AR/<ISO>/processed/` | `<ISO>_total_cima.csv`, `<ISO>_total.csv`, `<ISO>_schools_with_context.csv`, `<ISO>_schools_clean.csv` | base CIMA vigente, del paquete de datos | 01, 02, 04, 04b, 05 |
 | `data/schools/AR/` | `LAC_merged.csv` | base regional | 05 |
-| `data/bounderys/LAC/level 1/` y `level 2/` | `lac-level-1.shp`, `lac-level-2.shp` (con sus archivos `.dbf`, `.shx`, `.prj`) | límites de departamento y municipio | 02, 04 |
+| `data/bounderys/LAC/level 0/`, `level 1/` y `level 2/` | `lac-level-0.shp`, `lac-level-1.shp`, `lac-level-2.shp` (con sus archivos `.dbf`, `.shx`, `.prj`) | límites de país, departamento y municipio | 02 (los tres), 04 (1 y 2) |
 | `results/` | `geocode_cache.json`, `geocode_results.csv` | memoria y registro completo de geocodificación del paquete | 02, 04, pruebas |
 
 El nombre de cada archivo del ministerio y la carpeta del corte (`raw/2025/`, `raw/2026/`) los fija `FUENTES_PAIS`;

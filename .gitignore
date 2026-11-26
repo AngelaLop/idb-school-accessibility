@@ -20,12 +20,16 @@ desktop.ini
 # ── Data ──
 # The full external-input bundle (~68 GB) lives on IDB storage, never in git.
 # See DATA_MANIFEST.md for the contract (sources, versions, layout).
-data/
+data/**
+!data/**/
+!data/**/.gitkeep
 
 # ── Results ──
 # Everything under results/ is produced by pipeline runs; outputs of record
 # travel with the data bundle, not with this repository.
-results/
+results/**
+!results/**/
+!results/**/.gitkeep
 
 # Figures and heavy binaries
 figures/

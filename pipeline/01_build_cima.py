@@ -109,24 +109,29 @@ def process_fuente(iso):
     revisión vieja por código), escribe {ISO}_total_cima.csv con el esquema de CIMA, {ISO}_atributos.csv con lo
     demás que trae el archivo y results/QC/{ISO}_<corte>_cambios.csv con altas, bajas y coordenadas movidas.
     Después se corren los Steps 02 y 04 del país y pipeline/04b_id_edificio.py."""
-    from datetime import date
+    from datetime import date, datetime
     from pipeline.constants import FUENTES_PAIS
     from pipeline.fuentes_pais import construir_cima
     try:
         datos = BASE.parent.parent
         cima, atr, cambios = construir_cima(iso, datos)
         proc = BASE / iso / 'processed'
+        corte = FUENTES_PAIS[iso]['corte']
+        # Primero el reporte de cambios: si no se puede escribir (archivo abierto en Excel), la base no se toca.
+        if len(cambios):
+            (RESULTS / 'QC').mkdir(parents=True, exist_ok=True)
+            cambios.to_csv(RESULTS / 'QC' / f'{iso}_{corte}_cambios.csv', index=False, encoding='utf-8')
         resp = proc / 'respaldo'
         resp.mkdir(parents=True, exist_ok=True)
         for f in [proc / f'{iso}_total_cima.csv', proc / f'{iso}_atributos.csv']:
             if f.exists():
-                f.replace(resp / f'{f.stem}_{date.today():%Y%m%d}.csv')
+                # Un respaldo nunca se pisa: una segunda corrida del mismo día lleva la hora en el nombre.
+                destino = resp / f'{f.stem}_{date.today():%Y%m%d}.csv'
+                if destino.exists():
+                    destino = resp / f'{f.stem}_{datetime.now():%Y%m%d_%H%M%S}.csv'
+                f.replace(destino)
         save_cima(cima, iso)
         atr.to_csv(proc / f'{iso}_atributos.csv', index=False, encoding='utf-8')
-        corte = FUENTES_PAIS[iso]['corte']
-        if len(cambios):
-            (RESULTS / 'QC').mkdir(parents=True, exist_ok=True)
-            cambios.to_csv(RESULTS / 'QC' / f'{iso}_{corte}_cambios.csv', index=False, encoding='utf-8')
         record(iso, cima, note=f'Base nueva {corte} por diccionario (FUENTES_PAIS)')
         c = cambios.cambio.value_counts().to_dict() if len(cambios) else {}
         print(f"  {iso}: {len(cima):,} K-12 (Public={int((cima.sector == 'Public').sum()):,}, "
@@ -2292,25 +2297,30 @@ if __name__ == '__main__':
         for iso, err in errors.items():
             print(f"  {iso}: {err}")
 
-    summary_df = pd.DataFrame(summary)
-    pipeline_summary_path = RESULTS / 'cima_v2_pipeline_summary.csv'
-    analysis_summary_path = RESULTS / 'cima_v2_summary.csv'
-
-    # Published analytical summary remains analysis-only for backward compatibility.
-    summary_df.to_csv(pipeline_summary_path, index=False, encoding='utf-8')
-    summary_df[summary_df['analysis_included']].to_csv(
-        analysis_summary_path, index=False, encoding='utf-8'
-    )
-
-    # Save errors
+    # Save errors (antes del resumen: si todos los países fallan, el resumen queda vacío)
     with open(RESULTS / 'cima_v2_errors.json', 'w', encoding='utf-8') as f:
         json.dump(errors, f, ensure_ascii=False, indent=2)
 
-    pipeline_total = int(summary_df['total_k12'].sum())
-    analysis_total = int(summary_df.loc[summary_df['analysis_included'], 'total_k12'].sum())
-    print(f"\nPipeline universe total (23-country operational scope): {pipeline_total:,} schools")
-    print(f"Analysis universe total (21-country published scope): {analysis_total:,} schools")
+    if summary:
+        summary_df = pd.DataFrame(summary)
+        pipeline_summary_path = RESULTS / 'cima_v2_pipeline_summary.csv'
+        analysis_summary_path = RESULTS / 'cima_v2_summary.csv'
+
+        # Published analytical summary remains analysis-only for backward compatibility.
+        summary_df.to_csv(pipeline_summary_path, index=False, encoding='utf-8')
+        summary_df[summary_df['analysis_included']].to_csv(
+            analysis_summary_path, index=False, encoding='utf-8'
+        )
+
+        pipeline_total = int(summary_df['total_k12'].sum())
+        analysis_total = int(summary_df.loc[summary_df['analysis_included'], 'total_k12'].sum())
+        print(f"\nPipeline universe total (23-country operational scope): {pipeline_total:,} schools")
+        print(f"Analysis universe total (21-country published scope): {analysis_total:,} schools")
     print(f"\nSaved: results/cima_v2_pipeline_summary.csv")
     print(f"Saved: results/cima_v2_summary.csv")
     print(f"Saved: results/cima_v2_errors.json")
     print(f"Files written to: data/schools/AR/{{ISO}}/processed/{{ISO}}_total_cima.csv")
+    if errors:
+        # Un país con error no puede seguir a los Steps 02 a 05b como si nada: código de salida 1.
+        print(f"\nStep 01 terminó con error en {', '.join(errors)}: revisar arriba antes de seguir.")
+        sys.exit(1)

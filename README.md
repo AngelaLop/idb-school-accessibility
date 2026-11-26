@@ -341,6 +341,12 @@ K-12 en 61 columnas. Los indicadores de accesibilidad (Steps 06 a 10) se recalcu
 | 05 | Si la base CIMA trae `id_edificio` (04b), lo usa (`match_path` = `0_cima_04b`). Si no, el cruce de siempre. |
 | 05b (nuevo) | Base de la calculadora: públicas K-12 en 61 columnas, desde la base CIMA y los atributos. |
 
+Solo los países que pasan por el 04b tienen el `id_edificio` de la calculadora. En los demás, el Step 05 sigue
+con el cruce de siempre: `id_edificio` de `{ISO}_total.csv`, de `LAC_merged.csv` (por código o por coordenada) o
+sintético. Ese `id_edificio` heredado no es el bueno: por eso se construye en el 04b. Pendiente: que el Step 05
+tome el `id_edificio` solo del 04b en todos los países, deje de leer `LAC_merged.csv` y se mida cuántos edificios
+cambian por país.
+
 Los países sin archivo en `raw/<corte>/` siguen con `process_<ISO>` y no cambian. El paso 8 de
 `docs/guia_actualizar_base_pais.md` (editar `process_<ISO>` en el Step 01) queda reemplazado por el diccionario; el
 resto de esa guía (perfilar el archivo, comparar cortes, decidir qué hacer con las bajas) sigue valiendo. El Step 03

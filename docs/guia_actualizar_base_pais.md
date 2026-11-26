@@ -337,6 +337,10 @@ públicas. La cosecha 2025 trae solo `Pública` / `Privada`. Contrastando las
 
 ## 8. Paso 4. Cambios de código
 
+> Nota (26 nov 2026): con una base nueva, este paso ya no se hace editando código. El Step 01 la lee con el
+> diccionario `FUENTES_PAIS` y el Step 02 toma dirección y municipio de `{ISO}_atributos.csv`: ver README §11.2 y
+> §11.3. Lo que sigue vale solo para correr un país con `process_<ISO>` (`01_build_cima.py --sin-diccionario`).
+
 Son dos archivos. **No se toca `pipeline/02_qc_coordinates.py`**: su
 `RAW_CONFIG["PER"]` sigue apuntando a `raw/Padron.csv`, que es de donde salen
 DPTO y PROV para validar las coordenadas contra el polígono declarado. El cruce

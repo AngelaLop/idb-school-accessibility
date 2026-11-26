@@ -11,7 +11,7 @@ from pipeline.constants import FUENTES_PAIS
 
 ROOT = Path(__file__).resolve().parent.parent
 
-FIJAS = ["data/bounderys/LAC/level 1", "data/bounderys/LAC/level 2", "data/schools/calculadora",
+FIJAS = ["data/bounderys/LAC/level 0", "data/bounderys/LAC/level 1", "data/bounderys/LAC/level 2", "data/schools/calculadora",
          "results/QC", "results/calculadora"]
 
 

@@ -461,8 +461,8 @@ Resultado esperado (base de la calculadora, públicas K-12):
 | Chile | 7.767 | 7.764 | 0 | 9 |
 
 Los tres primeros conteos coinciden con la base 2025 de la calculadora. La última columna cambia porque ahora la
-coordenada la revisa CIMA (con la revisión propia de la calculadora eran 779 y 13). Pruebas: 468 pasan y 84 se
-saltan por falta de datos de los otros países.
+coordenada la revisa CIMA (con la revisión propia de la calculadora eran 779 y 13). Pruebas, después de la corrida: 504 pasan y 84
+se saltan por falta de datos de los otros países (26 nov 2026).
 
 ### 11.5 Qué revisar
 

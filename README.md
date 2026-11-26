@@ -403,8 +403,8 @@ Desde la raíz del repositorio. `<ISO>` es el código de tres letras del país.
    ```
 
 6. Base de la calculadora. `--corte` es el nombre del corte de la calculadora (por ejemplo 2025), no el del
-   archivo del ministerio. Deja `data/schools/calculadora/<corte>/<ISO>.parquet` (dato por escuela: no va a git ni
-   a una página pública) y una fila por país en `results/calculadora/resumen_<corte>.csv`:
+   archivo del ministerio. Deja `data/schools/calculadora/<corte>/<ISO>.parquet` y la misma tabla en `<ISO>.csv`
+   para revisarla en Excel (dato por escuela: no va a git ni a una página pública) y una fila por país en `results/calculadora/resumen_<corte>.csv`:
 
    ```bash
    uv run python pipeline/05b_base_calculadora.py --countries <ISO> --corte <corte>

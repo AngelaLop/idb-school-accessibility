@@ -424,7 +424,9 @@ van a git. Antes de correr, cada archivo tiene que estar en su carpeta con este 
 | `results/` | `geocode_cache.json`, `geocode_results.csv` | memoria y registro completo de geocodificación del paquete | 02, 04, pruebas |
 
 El nombre de cada archivo del ministerio y la carpeta del corte (`raw/2025/`, `raw/2026/`) los fija `FUENTES_PAIS`;
-si el archivo principal no está con ese nombre, el Step 01 sigue con `process_<ISO>` en vez del diccionario, sin aviso. `results/geocode_results.csv`
+si `raw/<corte>/` tiene archivos pero falta alguno de los declarados (por ejemplo, un nombre cambiado), el Step 01
+se detiene antes de escribir nada y lista lo que falta y lo que hay. Si la carpeta está vacía, el país sigue con
+`process_<ISO>` y el Step 01 lo dice. `results/geocode_results.csv`
 tiene que ser el registro completo del paquete: la prueba `test_no_ghost_geocodes` revisa que cada coordenada
 geocodificada de la base CIMA tenga su fila ahí. Con `uv sync` se instala `dbfread`.
 

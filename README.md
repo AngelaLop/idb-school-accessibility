@@ -108,6 +108,10 @@ idb-school-accessibility/
 │   ├── 03_coverage_assessment.py   # Coverage vs official universe
 │   ├── 04_geocode_missing.py       # Geocoder cascade + centroid fill (score-based QC)
 │   ├── 05_base_k_12_clean.py       # id_edificio resolution + 14-col school base
+│   ├── 05a_formato_calculadora.py  # Calculadora: ministry download → input format (§11)
+│   ├── 05b_base_calculadora.py     # Calculadora: reviewed base with id_edificio, 61 cols (§11)
+│   ├── 05c_geocodificar_calculadora.py  # Calculadora: optional geocoding (§11)
+│   ├── calculadora/                # Code for 05a–05c (format, readers, building rule, coordinate review)
 │   ├── 06_pop_grid.py              # WorldPop 1km grid (pop, area_class, RWI, poverty)
 │   ├── 07_friction_clip.py         # Clip MAP friction surfaces per country
 │   ├── 07_schools_context.py       # Schools + grid context → LAC K-12 base
@@ -279,6 +283,138 @@ in the CIMA files.
 | Geofabrik OSM extracts | Per country | Road network | OSRM routing |
 | IDB Poverty Maps | LAC | ADM1/ADM2 | Poverty, NBI |
 | Meta Relative Wealth Index | Global | ~2.4 km | Wealth proxy |
+
+---
+
+## 11. Base revisada para la calculadora de aprendizaje digital (pasos 05a a 05c)
+
+Estos pasos dejan la base de un país con una fila por institución pública K-12, la coordenada revisada con los
+chequeos de CIMA y un `id_edificio`, en las 61 columnas que usa la calculadora de aprendizaje digital del BID
+(eje de conectividad por edificio). Corren aparte de los pasos 01 a 10: no cambian los archivos de CIMA ni los
+indicadores de accesibilidad.
+
+El código viene del repositorio de la calculadora (`AngelaLop/digital_learning_calculator`, scripts
+`bases_limpias.py`, `bases_2025.py`, `revision_coord_2025.py` y `geocodificar_2025.py`). Cada función dice de
+dónde sale.
+
+### 11.1 Qué se necesita
+
+- El entorno: `uv sync`. No hay dependencias nuevas.
+- Del paquete de datos: `data/bounderys/LAC/` (límites del BID, obligatorio) y, si existe,
+  `data/schools/AR/<ISO>/processed/` (base de CIMA del país: completa coordenada, área y turnos). Si los datos
+  están en otra carpeta, se indica con `IDB_ACCESS_DATA_ROOT`.
+- La base nueva del país.
+
+### 11.2 Paso a paso, desde que llega una base nueva
+
+Los comandos se corren desde la raíz del repositorio. `<ISO>` es el código de tres letras del país y `<corte>` el
+año del dato (por ejemplo `2025`).
+
+1. **Ver si la base viene en el formato de entrada** (tabla 11.4: un csv UTF-8, una fila por institución).
+   - Si viene: copiarla como `data/schools/calculadora/<corte>/<ISO>.csv` y seguir en el paso 3.
+   - Si no viene (descarga del ministerio): copiar los archivos a `data/schools/calculadora/<corte>/crudo/<ISO>/`.
+2. **Llevarla al formato** (solo si no venía):
+
+   ```bash
+   uv run python pipeline/05a_formato_calculadora.py --countries <ISO> --corte <corte>
+   ```
+
+   Hay lector para El Salvador (`SLV`) y Chile (`CHL`). Otro país necesita su lector en
+   `pipeline/calculadora/lectores.py`, con los mismos filtros que el script de CIMA del país (sector público y
+   educación común). El encabezado de ese archivo dice cómo agregarlo.
+3. **Corte anterior** (opcional): si el país ya tiene base revisada de un corte anterior, debe estar en
+   `data/schools/calculadora/<previo>/<ISO>.parquet`. Completa nombre, dirección, turnos y área cuando la base
+   nueva no los trae.
+4. **Base revisada con `id_edificio`**:
+
+   ```bash
+   uv run python pipeline/05b_base_calculadora.py --countries <ISO> --corte <corte> --previo <previo>
+   ```
+
+   Sin corte anterior, se omite `--previo`. Con `--internet-previo <ISO>`, las instituciones sin dato de internet
+   toman el del corte anterior.
+5. **Revisar la línea del país** en `results/calculadora/resumen_<corte>.csv` (sección 11.5).
+6. **Geocodificar** (solo si `sin_coordenada` o `rev_no_buena` no son cero y la base trae dirección o municipio):
+
+   ```bash
+   uv run python -u pipeline/05c_geocodificar_calculadora.py --countries <ISO> --corte <corte>
+   ```
+
+   Sale a internet (ArcGIS, Photon y Nominatim, con los umbrales del paso 04). Con `--solo-cache` usa solo los
+   cachés. Después se repite el paso 4, que toma los puntos y revisa la dirección.
+7. **Entregar** `data/schools/calculadora/<corte>/<ISO>.parquet` y `results/calculadora/resumen_<corte>.csv`. El
+   parquet tiene dato por escuela: no va a git ni a una página pública.
+
+### 11.3 Ejemplo: El Salvador y Chile, corte 2025
+
+Prueba del 26 nov 2026. El Salvador ya tenía base 2025 en la calculadora y sirve de control. Chile es nuevo
+(directorio oficial 2026 del Mineduc).
+
+```text
+# archivos del ministerio
+data/schools/calculadora/2025/crudo/SLV/  MATRICULA-2024-POR-CE_GRADO-Y-SEXO_DOCENTES_publicar-oficial.xlsx
+                                          centros_sv.csv
+data/schools/calculadora/2025/crudo/CHL/  20261013_Directorio_Oficial_EE_2026_20260430_WEB.csv
+                                          20261020_Resumen_matrícula_UE_2026_20260430_PUBL.csv
+# corte anterior de El Salvador y su geocodificación (vienen de la calculadora)
+data/schools/calculadora/2024/SLV.parquet
+data/schools/calculadora/2025/SLV_geocodificadas.csv
+```
+
+```bash
+uv run python pipeline/05a_formato_calculadora.py --countries SLV,CHL --corte 2025
+uv run python pipeline/05b_base_calculadora.py --countries SLV,CHL --corte 2025 --previo 2024
+```
+
+| País | Instituciones K-12 | Edificios | Sin coordenada | Coordenada no buena | Públicas K-12 en la base de CIMA |
+|---|---:|---:|---:|---:|---:|
+| El Salvador | 4.890 | 4.885 | 0 | 779 | 4.880 |
+| Chile | 7.767 | 7.764 | 0 | 13 | 7.856 |
+
+El Salvador da lo mismo que la base 2025 de la calculadora, celda por celda en las 61 columnas.
+
+### 11.4 Formato de entrada
+
+Un csv UTF-8 por país, una fila por institución, en `data/schools/calculadora/<corte>/<ISO>.csv`. Es lo que se le
+pide a CIMA. La lista completa, con el uso de cada columna, está en `ENTRADA` de `pipeline/calculadora/formato.py`.
+
+| Columna | Contenido | Obligatoria |
+|---|---|---|
+| `id_centro` | código oficial, único en el país | sí |
+| `latitud`, `longitud` | WGS84, grados decimales, cada una en su columna; vacías si no hay | sí |
+| `nivel_inicial`, `nivel_primaria`, `nivel_secbaja`, `nivel_secalta` | 0 o 1 | sí |
+| `nombre`, `direccion` | texto | no; sin ellos la regla de edificios junta más |
+| `adm1_decl`, `adm2_decl` | departamento y municipio declarados | no; sin ellos no se revisa la coordenada |
+| `adm1_cod`, `adm2_cod` | código oficial del departamento y municipio (Colombia, Chile) | no |
+| `origen_coordenada` | `ministerio`, `geocodificada_calle` o `geocodificada_centroide` | no |
+| `sector`, `modalidad`, `estado` | `publico` o `privado`, `comun` u otra, `activa` o `cerrada`; el paso deja público, común y activa | no |
+| `turno_manana`, `turno_tarde`, `turno_otros` | 0 o 1 | no; sin ellos la regla de edificios junta más |
+| `codigo_edificio` | código del local o planta física del ministerio | no; si viene, manda sobre la regla |
+| `matricula_inicial` a `matricula_secalta`, `matricula_basica`, `matricula_total`, `docentes_total` | enteros | no |
+| `internet`, `internet_tipo` | 1, 0 o vacío; tipo de conexión | no |
+| `fuente`, `fecha_corte` | archivo de origen y fecha del dato | no |
+
+### 11.5 Qué revisar en el resumen
+
+- `instituciones_k12` contra el corte anterior y contra `cima_mayo_publicas_k12` (públicas K-12 en la base de CIMA
+  del país). Una diferencia grande indica un filtro distinto al de CIMA.
+- `filtro_fuera_sector_privado`, `filtro_fuera_estado`, `filtro_fuera_modalidad`, `filtro_sin_id_centro`: cuántas
+  filas del archivo salieron y por qué.
+- `edificios` e `inst_por_edificio`: cuántas instituciones comparten edificio.
+- `sin_coordenada`, `rev_no_buena` y su detalle (`rev_adm_no_coincide`, `rev_fuera_de_los_limites`,
+  `rev_centroide`): instituciones cuyo punto no cae donde la base dice.
+- Si la base trae código de edificio, `results/calculadora/validacion_<corte>.csv` compara la regla con ese código.
+
+### 11.6 Salida y regla de edificios
+
+`<ISO>.parquet` tiene las 61 columnas de `COLS` en `pipeline/calculadora/base.py`: identificación (`id_centro`,
+`id_edificio`, `regla_edificio`), coordenada y su revisión (`origen_coordenada`, `revision_coordenada`,
+`coordenada_buena_revisada`), niveles, turnos, matrícula, internet y la base de CIMA cuando el punto es el mismo
+(`coordinate_quality`, `area_class`, `cell_id`).
+
+`id_edificio` sale, en este orden: sin coordenada, un edificio por institución; con código de edificio del
+ministerio, ese código; si no, la regla de dirección, nivel y turno, y nombre entre las instituciones del mismo
+punto, con la regla de centroide (detalle en `pipeline/calculadora/edificios.py`).
 
 ---
 

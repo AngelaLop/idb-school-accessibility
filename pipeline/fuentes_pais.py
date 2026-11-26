@@ -473,10 +473,36 @@ LECTORES = {"general": leer_general, "estandar": estandar, "col_c600": col_c600,
             "ury_hojas": ury_hojas}
 
 
-def disponible(iso: str, datos: Path = DATA_ROOT) -> bool:
-    """El país tiene entrada en FUENTES_PAIS, se corre y su archivo principal está en raw/<corte>/."""
+def faltantes(iso: str, datos: Path = DATA_ROOT) -> list:
+    """Archivos de FUENTES_PAIS[iso]['archivos'] que no están en raw/<corte>/ (rutas relativas a esa carpeta)."""
+    d = carpeta(iso, datos)
+    return [v for v in FUENTES_PAIS[iso]["archivos"].values() if not (d / v).exists()]
+
+
+def en_carpeta(iso: str, datos: Path = DATA_ROOT) -> list:
+    """Archivos que hay en raw/<corte>/, sin el .gitkeep de la estructura del repositorio."""
+    d = carpeta(iso, datos)
+    return sorted(p.name for p in d.iterdir() if p.name != ".gitkeep") if d.is_dir() else []
+
+
+def estado(iso: str, datos: Path = DATA_ROOT) -> str:
+    """Qué hace el Step 01 con el país.
+
+    'fuera': no está en FUENTES_PAIS o tiene "correr": False (usa process_<ISO>).
+    'vacia': raw/<corte>/ no tiene archivos (usa process_<ISO>).
+    'incompleta': raw/<corte>/ tiene archivos pero falta alguno de los declarados (el Step 01 se detiene).
+    'lista': están todos los archivos declarados (lector por diccionario)."""
     cfg = FUENTES_PAIS.get(iso)
-    return bool(cfg) and cfg.get("correr", True) and (carpeta(iso, datos) / cfg["archivos"]["principal"]).exists()
+    if not cfg or not cfg.get("correr", True):
+        return "fuera"
+    if not en_carpeta(iso, datos):
+        return "vacia"
+    return "incompleta" if faltantes(iso, datos) else "lista"
+
+
+def disponible(iso: str, datos: Path = DATA_ROOT) -> bool:
+    """El país tiene entrada en FUENTES_PAIS, se corre y están todos sus archivos en raw/<corte>/."""
+    return estado(iso, datos) == "lista"
 
 
 def _llave(s, iso):

@@ -9,7 +9,8 @@ canonical 14-col schema. The proxy columns
 (`qc_cluster_size_exact`, `qc_cluster_diff_addr_exact`) never reach disk —
 they survive only inside the audit trail.
 
-Match cascade per school:
+Match cascade per school (if {ISO}_total_cima.csv carries id_edificio from pipeline/04b_id_edificio.py, that
+id_edificio is used as is and the cascade is skipped; match_path = "0_cima_04b"):
     A. {ISO}_total.csv on normalized id_centro
     B. LAC_merged.csv (same country) on normalized id_centro
     C. LAC_merged.csv (same country) on (lat, lon) rounded to 5 decimals
@@ -213,10 +214,15 @@ def process_country(iso: str, lac: pd.DataFrame, dry_run: bool) -> dict:
     cima = pd.read_csv(
         cima_path,
         dtype={"id_centro": str, "qc_cluster_diff_addr_exact": str},
-        usecols=list(CIMA_PROJECTION) + list(PROXY_COLUMNS),
+        usecols=lambda c: c in set(CIMA_PROJECTION) | set(PROXY_COLUMNS) | {"id_edificio"},
         low_memory=False,
     )
-    enriched = resolve_id_edificio_for_country(iso, cima, lac)
+    if "id_edificio" in cima.columns and cima["id_edificio"].notna().all():
+        # id_edificio de la base CIMA (pipeline/04b_id_edificio.py, regla de dirección, nivel y turno, y nombre).
+        # Sin él, el cruce de siempre (A, B, C y sintético).
+        enriched = cima.assign(id_edificio=cima["id_edificio"].astype(str), match_path="0_cima_04b")
+    else:
+        enriched = resolve_id_edificio_for_country(iso, cima.drop(columns=["id_edificio"], errors="ignore"), lac)
     clean_path = CIMA_DIR / iso / "processed" / f"{iso}_schools_clean.csv"
     diag = validate_proxy_coherence(enriched)
 
